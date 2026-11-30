@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  fmt:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  actionlint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    env:
+      # Download script pinned to the commit of the v1.7.12 tag; the version
+      # argument picks the binary, since the script's own default lags.
+      ACTIONLINT_COMMIT: 914e7df21a07ef503a81201c76d2b11c789d3fca
+      ACTIONLINT_VERSION: 1.7.12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install actionlint
+        run: |
+          bash <(curl -sSfL "https://raw.githubusercontent.com/rhysd/actionlint/${ACTIONLINT_COMMIT}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
+      - run: ./actionlint -color
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS is where the tool runs (clipboard via pbcopy/osascript);
+        # Linux keeps the core portable.
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked
+      - run: cargo test --locked
+      - name: CLI smoke test
+        run: |
+          ./target/debug/issuetrack --help > /dev/null
+          ./target/debug/issuetrack individual --help > /dev/null
+          if ./target/debug/issuetrack -f x weekly 2> error.txt; then
+            echo "an unknown --fields letter should fail" >&2
+            exit 1
+          fi
+          grep -q "unknown field letter 'x'" error.txt

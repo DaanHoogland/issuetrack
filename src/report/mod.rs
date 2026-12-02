@@ -5,7 +5,7 @@ pub use period::{
 };
 
 use anyhow::Result;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
 
 use crate::ctx::Ctx;
@@ -64,10 +64,37 @@ impl Field for PeriodField {
     }
 }
 
+/// Which kind of period a row covers — decides its link text.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PeriodKind {
+    Week,
+    Month,
+    Year,
+    /// An arbitrary `--since`/`--until` range.
+    Custom,
+}
+
+/// Dutch month names, lowercase as Dutch writes them, indexed by month - 1.
+const DUTCH_MONTHS: [&str; 12] = [
+    "januari",
+    "februari",
+    "maart",
+    "april",
+    "mei",
+    "juni",
+    "juli",
+    "augustus",
+    "september",
+    "oktober",
+    "november",
+    "december",
+];
+
 /// One repo's issue counts for one period. `closed` means created in the
 /// period and closed *now*, not closed during the period.
 struct PeriodRow<'a> {
     repo: &'a str,
+    kind: PeriodKind,
     begin: NaiveDate,
     end: NaiveDate,
     open: u64,
@@ -106,6 +133,7 @@ fn print_rows(
     ctx: &Ctx,
     columns: &[Column<PeriodField>],
     items: &[Value],
+    kind: PeriodKind,
     mut periods: Vec<(NaiveDate, NaiveDate)>,
     chronological: bool,
 ) {
@@ -117,6 +145,7 @@ fn print_rows(
             let (open, closed) = counts_in_range(items, repo, begin, end);
             let row = PeriodRow {
                 repo,
+                kind,
                 begin,
                 end,
                 open,
@@ -168,19 +197,35 @@ fn period_cell_text(ctx: &Ctx, field: PeriodField, row: &PeriodRow) -> String {
     }
 }
 
-/// The period's GitHub issue search, labelled `begin..end` — prefixed with
-/// the repo when several are listed, since a markdown/hyperlink label
-/// otherwise wouldn't say which repo the row is for.
+/// The period's GitHub search for its still-open issues, labelled `<year>`
+/// for a year, `<year> <Dutch month>` for a month, and `begin..end`
+/// otherwise — prefixed with the repo when several are listed, since a
+/// markdown/hyperlink label otherwise wouldn't say which repo the row is for.
 fn period_link(ctx: &Ctx, row: &PeriodRow) -> String {
     let PeriodRow {
         repo, begin, end, ..
     } = row;
-    let search_url =
-        format!("https://github.com/{repo}/issues?q=is%3Aissue%20created%3A{begin}..{end}");
+    let search_url = format!(
+        "https://github.com/{repo}/issues?q=is%3Aissue%20is%3Aopen%20created%3A{begin}..{end}"
+    );
+    let period = period_label(row);
     let label = if ctx.repos.len() > 1 {
-        format!("{repo} {begin}..{end}")
+        format!("{repo} {period}")
     } else {
-        format!("{begin}..{end}")
+        period
     };
     ctx.link_style.format(&label, &search_url)
+}
+
+fn period_label(row: &PeriodRow) -> String {
+    let PeriodRow {
+        kind, begin, end, ..
+    } = row;
+    match kind {
+        PeriodKind::Year => begin.year().to_string(),
+        PeriodKind::Month => {
+            format!("{} {}", begin.year(), DUTCH_MONTHS[begin.month0() as usize])
+        }
+        PeriodKind::Week | PeriodKind::Custom => format!("{begin}..{end}"),
+    }
 }

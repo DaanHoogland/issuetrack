@@ -109,7 +109,7 @@ or `--hyperlink-url` to format it as a Google Sheets formula instead
 (`=HYPERLINK("https://github.com/apache/cloudstack/issues?q=is%3Aissue%20is%3Aopen%20created%3A2026-08-12..2026-08-18", "2026-08-12..2026-08-18")`) —
 paste that straight into the sheet's url cell and it renders as a link. The
 link opens the period's still-open issues; its text is `begin..end` for a
-week, `<year> <Dutch month>` for a month (e.g. `2026 november`) and just
+week, `<year> <Dutch month abbreviation>` for a month (e.g. `2026 mrt`, `2026 okt`) and just
 `<year>` for a year. The
 two are mutually exclusive; set `markdown_url = true` or `hyperlink_url =
 true` in `config.toml` to make one the default.
@@ -281,7 +281,7 @@ Apply to every subcommand (and to the implicit month/year shortcut).
 | `--config <PATH>` | `-c` | Path to `config.toml` (default: `~/.config/issuetrack/config.toml`) |
 | `--state <PATH>` | `-S` | Path to the state file (default: `~/.config/issuetrack/state.json`) |
 | `--token <TOKEN>` | `-t` | GitHub personal access token, instead of `gh`'s own stored login |
-| `--markdown-url` | `-m` | Format url columns as markdown links: the weekly/monthly/yearly period url as `[begin..end](url)` / `[2026 november](url)` / `[2026](url)`, the `individual` issue url as `[apache/cloudstack#14941](url)`, and the `individual` reporter's profile url as `[login](url)`. Mutually exclusive with `--hyperlink-url` |
+| `--markdown-url` | `-m` | Format url columns as markdown links: the weekly/monthly/yearly period url as `[begin..end](url)` / `[2026 okt](url)` / `[2026](url)`, the `individual` issue url as `[apache/cloudstack#14941](url)`, and the `individual` reporter's profile url as `[login](url)`. Mutually exclusive with `--hyperlink-url` |
 | `--hyperlink-url` | `-H` | Format url columns as Google Sheets formulas instead: `=HYPERLINK(url, "begin..end")` / `=HYPERLINK(url, "apache/cloudstack#14941")` / `=HYPERLINK(url, "login")` — paste straight into a sheet cell. Mutually exclusive with `--markdown-url` |
 | `--hyperlink-separator <CHAR>` | `-P` | Single literal character to use as the argument separator inside `=HYPERLINK()` formulas (only matters with `--hyperlink-url`); default `,` — e.g. `-P ';'` |
 | `--copy` | `-y` | Copy the output to the clipboard (macOS `pbcopy`) instead of relying on selecting it from the terminal — see [Pasting into Sheets](#pasting-into-sheets) below |

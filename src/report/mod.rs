@@ -74,20 +74,10 @@ pub(crate) enum PeriodKind {
     Custom,
 }
 
-/// Dutch month names, lowercase as Dutch writes them, indexed by month - 1.
+/// Dutch month abbreviations, lowercase and without a period as usual in
+/// Dutch (`mrt`, `mei`, `okt`), indexed by month - 1.
 const DUTCH_MONTHS: [&str; 12] = [
-    "januari",
-    "februari",
-    "maart",
-    "april",
-    "mei",
-    "juni",
-    "juli",
-    "augustus",
-    "september",
-    "oktober",
-    "november",
-    "december",
+    "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
 ];
 
 /// One repo's issue counts for one period. `closed` means created in the

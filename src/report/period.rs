@@ -1,14 +1,15 @@
 use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate};
 
-use super::{PeriodField, PeriodKind, PeriodRow, fetch_span, print_period_row, print_rows};
+use super::{
+    PeriodField, PeriodKind, PeriodRow, period_counts, print_period_row, print_rows, repo_counts,
+};
 use crate::ctx::Ctx;
 use crate::dates::{
     calendar_year, check_range, last_completed_week, last_day_of_month, month_containing,
     next_month, week_containing,
 };
 use crate::fields::Column;
-use crate::gh;
 
 /// Appended to the out-of-range error for periods resolved from monthly/yearly
 /// arguments, where a misread bare number is the likely cause.
@@ -55,8 +56,6 @@ fn weekly_rows(
     span_end: NaiveDate,
     chronological: bool,
 ) -> Result<()> {
-    let items = fetch_span(ctx, span_begin, span_end, "weeks")?;
-
     let mut weeks = Vec::new();
     let (mut begin, mut end) = (span_begin, span_begin + Duration::days(6));
     while end <= span_end {
@@ -64,7 +63,15 @@ fn weekly_rows(
         begin += Duration::days(7);
         end += Duration::days(7);
     }
-    print_rows(ctx, columns, &items, PeriodKind::Week, weeks, chronological);
+    let counts = period_counts(ctx, &weeks)?;
+    print_rows(
+        ctx,
+        columns,
+        PeriodKind::Week,
+        &weeks,
+        &counts,
+        chronological,
+    );
     Ok(())
 }
 
@@ -76,11 +83,7 @@ pub fn run_period(ctx: &Ctx, begin: NaiveDate, end: NaiveDate) -> Result<()> {
     check_range(begin, end, ctx.today, BARE_NUMBER_HINT)?;
 
     for repo in &ctx.repos {
-        let open_q = format!("repo:{repo} is:issue is:open created:{begin}..{end}");
-        let closed_q = format!("repo:{repo} is:issue is:closed created:{begin}..{end}");
-
-        let open = gh::total_count(&open_q, ctx.token())?;
-        let closed = gh::total_count(&closed_q, ctx.token())?;
+        let (open, closed) = repo_counts(ctx, repo, begin, end)?;
         let row = PeriodRow {
             repo,
             kind: PeriodKind::Custom,
@@ -109,8 +112,6 @@ pub fn run_monthly_period(
     let (span_begin, _) = month_containing(begin);
     let (_, span_end) = month_containing(end);
 
-    let items = fetch_span(ctx, span_begin, span_end, "months")?;
-
     let mut months = Vec::new();
     let (mut year, mut month) = (span_begin.year(), span_begin.month());
     loop {
@@ -124,12 +125,13 @@ pub fn run_monthly_period(
         }
         (year, month) = next_month(year, month);
     }
+    let counts = period_counts(ctx, &months)?;
     print_rows(
         ctx,
         &columns,
-        &items,
         PeriodKind::Month,
-        months,
+        &months,
+        &counts,
         chronological,
     );
     Ok(())
@@ -146,16 +148,14 @@ pub fn run_yearly_period(
 ) -> Result<()> {
     let columns = ctx.columns::<PeriodField>()?;
     check_range(begin, end, ctx.today, BARE_NUMBER_HINT)?;
-    let (span_begin, _) = calendar_year(begin.year());
-    let (_, span_end) = calendar_year(end.year());
-    let items = fetch_span(ctx, span_begin, span_end, "years")?;
-    let years = (begin.year()..=end.year()).map(calendar_year).collect();
+    let years: Vec<_> = (begin.year()..=end.year()).map(calendar_year).collect();
+    let counts = period_counts(ctx, &years)?;
     print_rows(
         ctx,
         &columns,
-        &items,
         PeriodKind::Year,
-        years,
+        &years,
+        &counts,
         chronological,
     );
     Ok(())

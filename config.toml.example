@@ -12,13 +12,13 @@ repos = [
   "apache/cloudstack-terraform-provider",
 ]
 
-# ShapeBlue GitHub usernames to exclude from the "external party" issue list.
-# Add one entry per known ShapeBlue employee GitHub account. Some employees use
-# a personal, apache.org, or noreply address instead of @shapeblue.com, so this
+# GitHub usernames of your own team, to exclude from the "external party"
+# issue list. Add one entry per known team member's GitHub account. Many use a
+# personal, apache.org, or noreply address rather than a work address, so this
 # list is maintained by GitHub username, not by email domain.
 excluded_users = [
-  "DaanHoogland",
-  "someshapebluecolleague",
+  "someteammember",
+  "anotherteammember",
 ]
 
 # Extra bot accounts to exclude, for bots whose username doesn't end in "[bot]"

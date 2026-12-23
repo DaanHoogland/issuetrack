@@ -13,8 +13,8 @@ cargo build --release
 ```
 
 Edit `~/.config/issuetrack/config.toml` and add the GitHub usernames of
-ShapeBlue employees who are *not* using a `@shapeblue.com`-domain-detectable
-address (i.e. all of them — this list is by username, not email). Bot accounts
+your own team members, whose issues aren't from an external party. The list is
+by username, not email, since many don't use a work address on GitHub. Bot accounts
 ending in `[bot]` (dependabot, github-actions, ...) are excluded automatically;
 add any others to `extra_bots`. See [`config.toml.example`](config.toml.example)
 for the full set of fields.
@@ -27,7 +27,7 @@ for the full set of fields.
 issuetrack individual
 ```
 
-Prints one TSV row per new issue opened by a non-ShapeBlue, non-bot author:
+Prints one TSV row per new issue opened by a non-team, non-bot author:
 
 ```
 url    title    author-profile-url    opened-date    action (linked PRs)

@@ -1,7 +1,7 @@
 use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate};
 
-use super::{PeriodField, PeriodRow, fetch_span, print_period_row, print_rows};
+use super::{PeriodField, PeriodKind, PeriodRow, fetch_span, print_period_row, print_rows};
 use crate::ctx::Ctx;
 use crate::dates::{
     calendar_year, check_range, last_completed_week, last_day_of_month, month_containing,
@@ -64,7 +64,7 @@ fn weekly_rows(
         begin += Duration::days(7);
         end += Duration::days(7);
     }
-    print_rows(ctx, columns, &items, weeks, chronological);
+    print_rows(ctx, columns, &items, PeriodKind::Week, weeks, chronological);
     Ok(())
 }
 
@@ -83,6 +83,7 @@ pub fn run_period(ctx: &Ctx, begin: NaiveDate, end: NaiveDate) -> Result<()> {
         let closed = gh::total_count(&closed_q, ctx.token())?;
         let row = PeriodRow {
             repo,
+            kind: PeriodKind::Custom,
             begin,
             end,
             open,
@@ -123,7 +124,14 @@ pub fn run_monthly_period(
         }
         (year, month) = next_month(year, month);
     }
-    print_rows(ctx, &columns, &items, months, chronological);
+    print_rows(
+        ctx,
+        &columns,
+        &items,
+        PeriodKind::Month,
+        months,
+        chronological,
+    );
     Ok(())
 }
 
@@ -142,6 +150,13 @@ pub fn run_yearly_period(
     let (_, span_end) = calendar_year(end.year());
     let items = fetch_span(ctx, span_begin, span_end, "years")?;
     let years = (begin.year()..=end.year()).map(calendar_year).collect();
-    print_rows(ctx, &columns, &items, years, chronological);
+    print_rows(
+        ctx,
+        &columns,
+        &items,
+        PeriodKind::Year,
+        years,
+        chronological,
+    );
     Ok(())
 }

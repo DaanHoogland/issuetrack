@@ -75,6 +75,7 @@ struct IssueRow {
     reporter_profile_url: Option<String>,
     graphql_node_id: String,
     repo_owner_and_name: String,
+    number: u64,
 }
 
 /// A linked PR as shown in the action column, where only `id` is linked:
@@ -218,6 +219,7 @@ fn external_issue_rows(
             reporter_profile_url: (!args.username).then(|| format!("https://github.com/{login}")),
             graphql_node_id: text_of("node_id"),
             repo_owner_and_name: item_repo(issue).to_string(),
+            number: issue.get("number").and_then(|n| n.as_u64()).unwrap_or(0),
         });
     }
     rows.sort_by_key(|row| std::cmp::Reverse(row.opened));
@@ -275,11 +277,24 @@ fn issue_cell(
     link_style: LinkStyle,
 ) -> Cell {
     match field {
-        IssueField::Url => Cell::plain(&row.url),
+        IssueField::Url => issue_url_cell(row, link_style),
         IssueField::Comment => Cell::plain(&row.title),
         IssueField::Opened => Cell::plain(row.opened.to_string()),
         IssueField::User => reporter_cell(row, link_style),
         IssueField::Action => pr_references_cell(pr_references, link_style),
+    }
+}
+
+/// The issue's url, labelled `<org>/<repo>#<number>`.
+fn issue_url_cell(row: &IssueRow, link_style: LinkStyle) -> Cell {
+    let label = format!("{}#{}", row.repo_owner_and_name, row.number);
+    Cell {
+        text: link_style.format(&label, &row.url),
+        html: format!(
+            "<a href=\"{}\">{}</a>",
+            html_escape(&row.url),
+            html_escape(&label)
+        ),
     }
 }
 

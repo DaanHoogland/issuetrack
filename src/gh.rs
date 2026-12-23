@@ -3,6 +3,8 @@ use chrono::NaiveDate;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::process::Command;
+use std::thread::sleep;
+use std::time::Duration;
 
 /// GitHub search returns at most this many results per query.
 pub const SEARCH_RESULT_CAP: usize = 1000;
@@ -10,26 +12,42 @@ const SEARCH_PAGE_SIZE: u32 = 100;
 const SEARCH_MAX_PAGES: u32 = SEARCH_RESULT_CAP as u32 / SEARCH_PAGE_SIZE;
 const LINKED_PR_LOOKUP_BATCH_SIZE: usize = 50;
 const DELETED_ACCOUNT_LOGIN: &str = "ghost";
+/// The search API allows ~30 requests a minute; a call refused for that is
+/// retried after this wait, this many times.
+const RATE_LIMIT_WAIT: Duration = Duration::from_secs(61);
+const RATE_LIMIT_RETRIES: u32 = 3;
 
 /// Runs `gh api <args>` (as `token` when given, else `gh`'s own login) and
-/// parses its JSON output. `what` names the call in error messages.
+/// parses its JSON output. `what` names the call in error messages. A call
+/// refused by a rate limit is retried after waiting for the limit to reset.
 fn gh_api(args: &[&str], token: Option<&str>, what: &str) -> Result<Value> {
-    let mut command = Command::new("gh");
-    command.arg("api").args(args);
-    if let Some(token) = token {
-        command.env("GH_TOKEN", token);
+    let mut retries_left = RATE_LIMIT_RETRIES;
+    loop {
+        let mut command = Command::new("gh");
+        command.arg("api").args(args);
+        if let Some(token) = token {
+            command.env("GH_TOKEN", token);
+        }
+        let output = command
+            .output()
+            .context("failed to run `gh api` — is the gh CLI installed and on PATH?")?;
+        if output.status.success() {
+            return serde_json::from_slice(&output.stdout)
+                .with_context(|| format!("failed to parse gh api {what} JSON output"));
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = stderr.trim();
+        if retries_left > 0 && stderr.to_ascii_lowercase().contains("rate limit") {
+            retries_left -= 1;
+            eprintln!(
+                "gh api {what} hit a rate limit — waiting {}s before retrying",
+                RATE_LIMIT_WAIT.as_secs()
+            );
+            sleep(RATE_LIMIT_WAIT);
+            continue;
+        }
+        bail!("gh api {what} failed: {stderr}");
     }
-    let output = command
-        .output()
-        .context("failed to run `gh api` — is the gh CLI installed and on PATH?")?;
-    if !output.status.success() {
-        bail!(
-            "gh api {what} failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
-    serde_json::from_slice(&output.stdout)
-        .with_context(|| format!("failed to parse gh api {what} JSON output"))
 }
 
 struct SearchPage {
@@ -72,14 +90,47 @@ pub fn total_count(query: &str, token: Option<&str>) -> Result<u64> {
 
 /// All matching items for a search query, up to search's 1000-result cap.
 pub fn all_items(query: &str, token: Option<&str>) -> Result<Vec<Value>> {
-    let mut items = Vec::new();
-    for page in 1..=SEARCH_MAX_PAGES {
-        let search_page = search_issues(query, page, SEARCH_PAGE_SIZE, token)?;
-        let last_page_reached = (search_page.items.len() as u32) < SEARCH_PAGE_SIZE;
-        items.extend(search_page.items);
-        if last_page_reached || items.len() as u64 >= search_page.total_count {
+    let first_page = search_issues(query, 1, SEARCH_PAGE_SIZE, token)?;
+    remaining_pages(query, first_page, token)
+}
+
+/// What `all_items_within_cap` found.
+pub enum CappedSearch {
+    /// Every matching item.
+    All(Vec<Value>),
+    /// More matches than search lets you retrieve; none were fetched past
+    /// the first page.
+    OverCap { total_count: u64 },
+}
+
+/// All matching items for a search query — or, when there are more than
+/// search's 1000-result cap, just their count, at the cost of one request
+/// instead of ten fetching a truncated list.
+pub fn all_items_within_cap(query: &str, token: Option<&str>) -> Result<CappedSearch> {
+    let first_page = search_issues(query, 1, SEARCH_PAGE_SIZE, token)?;
+    if first_page.total_count > SEARCH_RESULT_CAP as u64 {
+        return Ok(CappedSearch::OverCap {
+            total_count: first_page.total_count,
+        });
+    }
+    Ok(CappedSearch::All(remaining_pages(
+        query, first_page, token,
+    )?))
+}
+
+/// `first_page`'s items followed by those of the pages after it, up to
+/// search's 1000-result cap.
+fn remaining_pages(query: &str, first_page: SearchPage, token: Option<&str>) -> Result<Vec<Value>> {
+    let total_count = first_page.total_count;
+    let mut last_page_reached = (first_page.items.len() as u32) < SEARCH_PAGE_SIZE;
+    let mut items = first_page.items;
+    for page in 2..=SEARCH_MAX_PAGES {
+        if last_page_reached || items.len() as u64 >= total_count {
             break;
         }
+        let search_page = search_issues(query, page, SEARCH_PAGE_SIZE, token)?;
+        last_page_reached = (search_page.items.len() as u32) < SEARCH_PAGE_SIZE;
+        items.extend(search_page.items);
     }
     Ok(items)
 }

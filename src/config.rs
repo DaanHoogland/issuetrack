@@ -47,7 +47,7 @@ impl Config {
     pub fn load(path: &Path) -> Result<Config> {
         if !path.exists() {
             bail!(
-                "config file not found at {}\nrun `issuetrack init-config` to create a starter one, then add ShapeBlue GitHub usernames to it",
+                "config file not found at {}\nrun `issuetrack init-config` to create a starter one, then add your team's GitHub usernames to it",
                 path.display()
             );
         }
@@ -57,7 +57,7 @@ impl Config {
     }
 
     /// Not a bot (`[bot]` suffix or `extra_bots`) and not an excluded
-    /// (ShapeBlue) user.
+    /// (team member) user.
     pub fn is_external_contributor(&self, login: &str) -> bool {
         let is_listed_in = |logins: &[String]| {
             logins
@@ -91,9 +91,9 @@ pub const STARTER: &str = r#"# GitHub repos (owner/name) to query. Overridden by
 # line. Defaults to apache/cloudstack when empty or unset.
 # repos = ["apache/cloudstack", "apache/cloudstack-terraform-provider"]
 
-# ShapeBlue GitHub usernames to exclude from the "external party" issue list.
-# Add one entry per known ShapeBlue employee GitHub account. Some employees use
-# a personal, apache.org, or noreply address instead of @shapeblue.com, so this
+# GitHub usernames of your own team, to exclude from the "external party"
+# issue list. Add one entry per known team member's GitHub account. Many use a
+# personal, apache.org, or noreply address rather than a work address, so this
 # list is maintained by GitHub username, not by email domain.
 excluded_users = [
   # "someusername",
@@ -154,7 +154,7 @@ pub fn init_config(path: &PathBuf) -> Result<()> {
     std::fs::write(path, STARTER)
         .with_context(|| format!("writing starter config to {}", path.display()))?;
     println!("wrote starter config to {}", path.display());
-    println!("edit it to add ShapeBlue GitHub usernames before running `individual`");
+    println!("edit it to add your team's GitHub usernames before running `individual`");
     Ok(())
 }
 
@@ -178,9 +178,10 @@ mod tests {
     #[test]
     fn bots_and_excluded_users_are_not_external() {
         let config: Config =
-            toml::from_str("excluded_users = [\"DaanH\"]\nextra_bots = [\"ci-helper\"]").unwrap();
+            toml::from_str("excluded_users = [\"TeamMember\"]\nextra_bots = [\"ci-helper\"]")
+                .unwrap();
         assert!(config.is_external_contributor("someone"));
-        assert!(!config.is_external_contributor("daanh"));
+        assert!(!config.is_external_contributor("teammember"));
         assert!(!config.is_external_contributor("CI-Helper"));
         assert!(!config.is_external_contributor("dependabot[bot]"));
     }

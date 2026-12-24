@@ -29,7 +29,7 @@ pub struct Cli {
     #[arg(short = 'r', long, global = true, value_delimiter = ',')]
     pub repo: Vec<String>,
 
-    /// Path to config.toml (excluded ShapeBlue users / extra bots)
+    /// Path to config.toml (excluded team users / extra bots)
     #[arg(short = 'c', long, global = true)]
     pub config: Option<PathBuf>,
 
